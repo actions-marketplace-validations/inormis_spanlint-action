@@ -1,0 +1,65 @@
+name: spanlint GenAI telemetry check
+description: Check OTLP JSON traces against the OpenTelemetry GenAI semantic conventions
+author: Artiom Kuciuk
+
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  files:
+    description: >
+      OTLP JSON or JSONL files to check. One path or glob per line, or
+      several separated by spaces. `**` matches nested folders.
+    required: true
+  version:
+    description: spanlint version from PyPI. Empty means the latest release.
+    required: false
+    default: ""
+  python-version:
+    description: Python used to run spanlint. Does not change the Python of the rest of your job.
+    required: false
+    default: "3.12"
+  fail-on-findings:
+    description: Fail the step when spanlint reports findings.
+    required: false
+    default: "true"
+
+outputs:
+  findings:
+    description: Total number of findings across all checked files.
+    value: ${{ steps.check.outputs.findings }}
+  files:
+    description: Number of files checked.
+    value: ${{ steps.check.outputs.files }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      id: python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+
+    - name: Install spanlint
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        SPANLINT_VERSION: ${{ inputs.version }}
+      run: |
+        "$PYTHON" -m venv "$RUNNER_TEMP/spanlint-venv"
+        "$RUNNER_TEMP/spanlint-venv/bin/pip" install --quiet --disable-pip-version-check \
+          "spanlint${SPANLINT_VERSION:+==$SPANLINT_VERSION}"
+        "$RUNNER_TEMP/spanlint-venv/bin/spanlint" --version
+
+    - name: Run spanlint
+      id: check
+      shell: bash
+      env:
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        SPANLINT_BIN: ${{ runner.temp }}/spanlint-venv/bin/spanlint
+      run: |
+        "$RUNNER_TEMP/spanlint-venv/bin/python" "$GITHUB_ACTION_PATH/check.py"
